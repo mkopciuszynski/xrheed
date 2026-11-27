@@ -427,12 +427,18 @@ class RHEEDAccessor:
             da.ri.incident_angle = incident_angle
             logger.info("Updated incident angle: %.4f", float(incident_angle))
 
-    def get_roi_image(self) -> xr.DataArray:
+    def get_roi_image(self, include_transmission_region: bool = True) -> xr.DataArray:
         """
         Return a copy of the image restricted to the screen ROI.
 
         The ROI is defined by the attributes 'screen_roi_width' and
         'screen_roi_height' (in mm).
+
+        Parameters
+        ----------
+        include_transmission_region : bool, default True
+            If True, include the region above the shadow boundary (sy > 0).
+            If False, trim the ROI at sy=0.
         """
         da = self._obj
 
@@ -441,7 +447,7 @@ class RHEEDAccessor:
 
         da_roi = da.sel(
             sx=slice(-roi_width, roi_width),
-            sy=slice(-roi_height, None),
+            sy=slice(-roi_height, None if include_transmission_region else 0.0),
         ).copy()
         return da_roi
 

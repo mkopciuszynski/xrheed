@@ -5,6 +5,7 @@
 
 ### Added
 - New `x`, `y`, `z` coordinates in canonical dimensions.
+- Added `include_transmission_region=True` to get_roi_image.
 
 ### Changed
 - Introduced the `Ewald.substrate_n_fold` property to generate rotationally equivalent substrate domains in the Ewald construction.

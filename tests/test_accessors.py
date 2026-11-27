@@ -34,6 +34,20 @@ class TestRHEEDAccessors(unittest.TestCase):
         self.assertIn("Incident (beta) angle: [1.23 2.35] deg", representation)
         self.assertIn("Azimuthal (alpha) angle: [3.46 4.57] deg", representation)
 
+    def test_get_roi_image_can_trim_transmission_region(self):
+        da = xr.DataArray(
+            np.zeros((5, 3)),
+            dims=("sy", "sx"),
+            coords={"sy": [-2, -1, 0, 1, 2], "sx": [-1, 0, 1]},
+            attrs={"screen_roi_width": 1, "screen_roi_height": 2},
+        )
+
+        roi_with_transmission = da.ri.get_roi_image()
+        roi_without_transmission = da.ri.get_roi_image(include_transmission_region=False)
+
+        np.testing.assert_array_equal(roi_with_transmission.sy, [-2, -1, 0, 1, 2])
+        np.testing.assert_array_equal(roi_without_transmission.sy, [-2, -1, 0])
+
     def test_set_center_manual(self):
         da_copy = self.da.copy()
 
