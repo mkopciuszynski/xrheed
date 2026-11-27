@@ -15,6 +15,9 @@ CANONICAL_STACK_DIMS = {
     "time",
     "temperature",
     "current",
+    "x",
+    "y",
+    "z"
 }
 
 # -----------------------------

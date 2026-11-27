@@ -3,6 +3,9 @@
 <a name="2.4.0"></a>
 ## [2.4.0] – 2026-xx-xx
 
+### Added
+- New `x`, `y`, `z` coordinates in canonical dimensions.
+
 ### Changed
 - Introduced the `Ewald.substrate_n_fold` property to generate rotationally equivalent substrate domains in the Ewald construction.
 
