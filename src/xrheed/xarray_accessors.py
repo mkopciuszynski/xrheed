@@ -238,8 +238,22 @@ class RHEEDAccessor:
         beta = self.incident_angle
         alpha = self.azimuthal_angle
 
-        beta_str = "None" if beta is None else f"{beta:.2f} deg"
-        alpha_str = "None" if alpha is None else f"{alpha:.2f} deg"
+        def format_angle(value: float | np.ndarray | None) -> str:
+            if value is None:
+                return "None"
+            if isinstance(value, np.ndarray):
+                value_str = np.array2string(
+                    np.asarray(value, dtype=float),
+                    precision=2,
+                    floatmode="fixed",
+                    threshold=12,
+                    edgeitems=2,
+                )
+                return f"{value_str} deg"
+            return f"{value:.2f} deg"
+
+        beta_str = format_angle(beta)
+        alpha_str = format_angle(alpha)
 
         return (
             f"<RHEEDAccessor>\n"

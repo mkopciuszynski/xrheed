@@ -6,6 +6,9 @@
 ### Changed
 - Introduced the `Ewald.substrate_n_fold` property to generate rotationally equivalent substrate domains in the Ewald construction.
 
+### Fixed
+- Fix accessor repr for array-valued angles and abbreviate long angle lists.
+
 
 <a name="2.3.0"></a>
 ## [2.3.0] – 2026-07-29

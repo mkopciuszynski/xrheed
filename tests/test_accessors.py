@@ -22,6 +22,18 @@ class TestRHEEDAccessors(unittest.TestCase):
         da_copy.ri.rotate(2.0)  # rotate in place
         self.assertEqual(da_copy.shape, self.da.shape)  # shape must be preserved
 
+    def test_repr_with_varying_angles(self):
+        da = self.da.expand_dims(frame=[0, 1])
+        da = da.assign_coords(
+            beta=("frame", [1.234, 2.345]),
+            alpha=("frame", [3.456, 4.567]),
+        )
+
+        representation = repr(da.ri)
+
+        self.assertIn("Incident (beta) angle: [1.23 2.35] deg", representation)
+        self.assertIn("Azimuthal (alpha) angle: [3.46 4.57] deg", representation)
+
     def test_set_center_manual(self):
         da_copy = self.da.copy()
 
