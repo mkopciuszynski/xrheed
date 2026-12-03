@@ -33,6 +33,25 @@ class TestBaseConversion(unittest.TestCase):
         self.assertIsInstance(result, xr.DataArray)
         self.assertTrue(result.shape[0] > 0 and result.shape[1] > 0)
 
+    def test_transform_stack_to_kxky_uses_each_incident_angle(self):
+        stack = self.rheed_image.expand_dims(frame=[0, 1]).assign_coords(
+            beta=("frame", [2.0, 8.0])
+        )
+        k_vect = np.linspace(-1.0, 1.0, 9)
+
+        transformed = image.transform_stack_to_kxky(
+            stack, k_vect=k_vect, rotate=False
+        )
+        expected = image.transform_image_to_kxky(
+            stack.isel(frame=1), k_vect=k_vect, rotate=False
+        )
+
+        np.testing.assert_allclose(
+            transformed.isel(frame=1).values,
+            expected.values,
+            equal_nan=True,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

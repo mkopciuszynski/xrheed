@@ -34,6 +34,28 @@ def _clip_normalized_image(
     return np.clip(data, 0.0, 1.0).astype(np.float32, copy=False)
 
 
+def _conversion_coordinates_for_frame(
+    frame: xr.DataArray,
+    gx: NDArray[np.float32],
+    gy: NDArray[np.float32],
+    k_vect: NDArray[np.float32],
+) -> tuple[xr.DataArray, xr.DataArray]:
+    ri = frame.ri
+    # The converter may modify its coordinate arrays when remove_outside=False.
+    sx_values, sy_values = convert_gx_gy_to_sx_sy(
+        gx.copy(),
+        gy.copy(),
+        ewald_radius=ri.ewald_radius,
+        incident_angle=ri.incident_angle,
+        screen_sample_distance=ri.screen_sample_distance,
+        remove_outside=False,
+    )
+    coords = {"kx": k_vect, "ky": k_vect}
+    sx = xr.DataArray(sx_values, dims=("kx", "ky"), coords=coords)
+    sy = xr.DataArray(sy_values, dims=("kx", "ky"), coords=coords)
+    return sx, sy
+
+
 def transform_image_to_kxky(
     rheed_image: xr.DataArray,
     *,
@@ -80,17 +102,7 @@ def transform_image_to_kxky(
 
     # --- geometry parameters ---
     ri = rheed_image.ri
-    sx_to_kx, sy_to_ky = convert_gx_gy_to_sx_sy(
-        gx,
-        gy,
-        ewald_radius=ri.ewald_radius,
-        incident_angle=ri.incident_angle,
-        screen_sample_distance=ri.screen_sample_distance,
-        remove_outside=False,
-    )
-
-    sx = xr.DataArray(sx_to_kx, dims=("kx", "ky"), coords={"kx": k_vect, "ky": k_vect})
-    sy = xr.DataArray(sy_to_ky, dims=("kx", "ky"), coords={"kx": k_vect, "ky": k_vect})
+    sx, sy = _conversion_coordinates_for_frame(rheed_image, gx, gy, k_vect)
 
     # --- rotation logic ---
     rotate_angle: float | None = None
@@ -138,21 +150,15 @@ def transform_stack_to_kxky(
 
     gx, gy = np.meshgrid(k_vect, k_vect, indexing="ij")
 
-    # --- compute sx, sy once ---
+    # --- compute sx, sy once when the incident angle is scalar ---
     ref = rheed_stack.isel({stack_dim: 0})
-    ri = ref.ri
+    
+    varying_incident_angle = isinstance(rheed_stack.ri.incident_angle, np.ndarray)
+    sx: xr.DataArray | None = None
+    sy: xr.DataArray | None = None
 
-    sx_to_kx, sy_to_ky = convert_gx_gy_to_sx_sy(
-        gx,
-        gy,
-        ewald_radius=ri.ewald_radius,
-        incident_angle=ri.incident_angle,
-        screen_sample_distance=ri.screen_sample_distance,
-        remove_outside=False,
-    )
-
-    sx = xr.DataArray(sx_to_kx, dims=("kx", "ky"), coords={"kx": k_vect, "ky": k_vect})
-    sy = xr.DataArray(sy_to_ky, dims=("kx", "ky"), coords={"kx": k_vect, "ky": k_vect})
+    if not varying_incident_angle:
+        sx, sy = _conversion_coordinates_for_frame(ref, gx, gy, k_vect)
 
     angles: xr.DataArray | None = None
     if rotate:
@@ -171,14 +177,22 @@ def transform_stack_to_kxky(
     for i in iterator:
         img = rheed_stack.isel({stack_dim: i})
 
+        if varying_incident_angle:
+            frame_sx, frame_sy = _conversion_coordinates_for_frame(
+                img, gx, gy, k_vect
+            )
+        else:
+            assert sx is not None and sy is not None
+            frame_sx, frame_sy = sx, sy
+
         rotate_angle: float | None = None
         if rotate and angles is not None:
             rotate_angle = float(angles.isel({stack_dim: i}))
 
         transformed = _transform_frame_kxky(
             img,
-            sx=sx,
-            sy=sy,
+            sx=frame_sx,
+            sy=frame_sy,
             rotate_angle=rotate_angle,
             point_symmetry=point_symmetry,
             method=interp_method,
