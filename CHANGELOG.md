@@ -9,9 +9,11 @@
 
 ### Changed
 - Introduced the `Ewald.substrate_n_fold` property to generate rotationally equivalent substrate domains in the Ewald construction.
+- Renamed Ewald matching progress controls to `show_progress`. The legacy `tqdm_disable` argument is deprecated but remains compatible.
 
 ### Fixed
 - Fix accessor repr for array-valued angles and abbreviate long angle lists.
+- Fix: handle per-frame incident angles in stack conversion
 
 
 <a name="2.3.0"></a>

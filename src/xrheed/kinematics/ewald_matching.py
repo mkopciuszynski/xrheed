@@ -1,4 +1,5 @@
 import logging
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -13,6 +14,22 @@ if TYPE_CHECKING:
     from .ewald import Ewald
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_show_progress(
+    show_progress: bool,
+    tqdm_disable: bool | None,
+) -> bool:
+    if tqdm_disable is not None:
+        warnings.warn(
+            "`tqdm_disable` is deprecated; use `show_progress` instead.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        if not show_progress:
+            show_progress = not tqdm_disable
+
+    return show_progress
 
 
 def generate_spot_structure(
@@ -124,7 +141,8 @@ def match_alpha(
     ewald: "Ewald",
     alpha_vector: NDArray,
     normalize: bool = True,
-    tqdm_disable: bool = True,
+    tqdm_disable: bool | None = None,
+    show_progress: bool = False,
 ) -> xr.DataArray:
     """
     Calculate match coefficients over a range of azimuthal angles.
@@ -132,7 +150,9 @@ def match_alpha(
 
     match_vector = np.zeros_like(alpha_vector, dtype=np.float32)
 
-    for i, alpha in enumerate(tqdm(alpha_vector, disable=tqdm_disable)):
+    show_progress = _resolve_show_progress(show_progress, tqdm_disable)
+
+    for i, alpha in enumerate(tqdm(alpha_vector, disable=not show_progress)):
         ewald.ewald_azimuthal_rotation = alpha
         ewald.calculate_ewald()
         match_vector[i] = calculate_match(ewald, normalize=normalize)
@@ -149,7 +169,8 @@ def match_scale(
     ewald: "Ewald",
     scale_vector: NDArray,
     normalize: bool = True,
-    tqdm_disable: bool = True,
+    tqdm_disable: bool | None = None,
+    show_progress: bool = False,
 ) -> xr.DataArray:
     """
     Calculate the match coefficient for a series of lattice scale values.
@@ -161,7 +182,9 @@ def match_scale(
 
     ewald._inverse_lattice = ewald._prepare_inverse_lattice()
 
-    for i, scale in enumerate(tqdm(scale_vector, disable=tqdm_disable)):
+    show_progress = _resolve_show_progress(show_progress, tqdm_disable)
+
+    for i, scale in enumerate(tqdm(scale_vector, disable=not show_progress)):
         ewald.lattice_scale = scale
         ewald.calculate_ewald()
         match_vector[i] = calculate_match(ewald, normalize=normalize)
@@ -180,7 +203,8 @@ def match_alpha_scale(
     scale_vector: NDArray,
     normalize: bool = True,
     flatten: bool = True,
-    tqdm_disable: bool = True,
+    tqdm_disable: bool | None = None,
+    show_progress: bool = False,
 ) -> xr.DataArray:
     """
     Calculate the match coefficient for a grid of alpha angles and scale values.
@@ -193,8 +217,10 @@ def match_alpha_scale(
     ewald._ewald_roi = ewald._calc_ewald_roi(scale_vector.max())
     ewald._inverse_lattice = ewald._prepare_inverse_lattice()
 
+    show_progress = _resolve_show_progress(show_progress, tqdm_disable)
+
     for i, scale in enumerate(
-        tqdm(scale_vector, disable=tqdm_disable, desc="Matching scales")
+        tqdm(scale_vector, disable=not show_progress, desc="Matching scales")
     ):
         logger.info(
             "Matching scale %d/%d: lattice_scale=%.2f",

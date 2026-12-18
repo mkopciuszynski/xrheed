@@ -1,4 +1,5 @@
 import copy
+import inspect
 import unittest
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import xarray as xr
 
 import xrheed
 from xrheed.kinematics.ewald import Ewald
+from xrheed.kinematics import ewald_matching
 from xrheed.kinematics.lattice import Lattice
 
 
@@ -288,6 +290,26 @@ class TestEwald(unittest.TestCase):
         self.assertTrue(hasattr(self.ewald, "match_alpha_scale"))
 
         self.assertTrue(hasattr(self.ewald, "calculate_match"))
+
+    def test_matching_methods_use_show_progress(self):
+        for method_name in ("match_alpha", "match_scale", "match_alpha_scale"):
+            method = getattr(self.ewald, method_name)
+            parameter = inspect.signature(method).parameters["show_progress"]
+            self.assertFalse(parameter.default)
+
+        for function_name in ("match_alpha", "match_scale", "match_alpha_scale"):
+            function = getattr(ewald_matching, function_name)
+            parameter = inspect.signature(function).parameters["show_progress"]
+            self.assertFalse(parameter.default)
+
+    def test_legacy_tqdm_disable_remains_compatible(self):
+        with self.assertWarns(DeprecationWarning):
+            show_progress = ewald_matching._resolve_show_progress(False, False)
+        self.assertTrue(show_progress)
+
+        with self.assertWarns(DeprecationWarning):
+            show_progress = ewald_matching._resolve_show_progress(False, True)
+        self.assertFalse(show_progress)
 
     def test_plot_methods_exist(self):
         self.assertTrue(hasattr(self.ewald, "plot"))

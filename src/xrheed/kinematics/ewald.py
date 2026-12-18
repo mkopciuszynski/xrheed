@@ -667,12 +667,14 @@ class Ewald:
         self,
         alpha_vector,
         normalize: bool = True,
-        tqdm_disable: bool = True,
+        tqdm_disable: bool | None = None,
+        show_progress: bool = False,
     ):
         return match_alpha(
             self,
             alpha_vector=alpha_vector,
             normalize=normalize,
+            show_progress=show_progress,
             tqdm_disable=tqdm_disable,
         )
 
@@ -680,12 +682,14 @@ class Ewald:
         self,
         scale_vector,
         normalize: bool = True,
-        tqdm_disable: bool = True,
+        tqdm_disable: bool | None = None,
+        show_progress: bool = False,
     ):
         return match_scale(
             self,
             scale_vector=scale_vector,
             normalize=normalize,
+            show_progress=show_progress,
             tqdm_disable=tqdm_disable,
         )
 
@@ -695,7 +699,8 @@ class Ewald:
         scale_vector,
         normalize: bool = True,
         flatten: bool = True,
-        tqdm_disable: bool = True,
+        tqdm_disable: bool | None = None,
+        show_progress: bool = False,
     ):
         return match_alpha_scale(
             self,
@@ -703,5 +708,6 @@ class Ewald:
             scale_vector=scale_vector,
             normalize=normalize,
             flatten=flatten,
+            show_progress=show_progress,
             tqdm_disable=tqdm_disable,
         )
