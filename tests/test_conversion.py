@@ -39,9 +39,7 @@ class TestBaseConversion(unittest.TestCase):
         )
         k_vect = np.linspace(-1.0, 1.0, 9)
 
-        transformed = image.transform_stack_to_kxky(
-            stack, k_vect=k_vect, rotate=False
-        )
+        transformed = image.transform_stack_to_kxky(stack, k_vect=k_vect, rotate=False)
         expected = image.transform_image_to_kxky(
             stack.isel(frame=1), k_vect=k_vect, rotate=False
         )

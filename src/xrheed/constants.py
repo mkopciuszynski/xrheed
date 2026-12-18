@@ -17,7 +17,7 @@ CANONICAL_STACK_DIMS = {
     "current",
     "x",
     "y",
-    "z"
+    "z",
 }
 
 # -----------------------------

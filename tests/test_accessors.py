@@ -43,7 +43,9 @@ class TestRHEEDAccessors(unittest.TestCase):
         )
 
         roi_with_transmission = da.ri.get_roi_image()
-        roi_without_transmission = da.ri.get_roi_image(include_transmission_region=False)
+        roi_without_transmission = da.ri.get_roi_image(
+            include_transmission_region=False
+        )
 
         np.testing.assert_array_equal(roi_with_transmission.sy, [-2, -1, 0, 1, 2])
         np.testing.assert_array_equal(roi_without_transmission.sy, [-2, -1, 0])

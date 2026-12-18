@@ -152,7 +152,7 @@ def transform_stack_to_kxky(
 
     # --- compute sx, sy once when the incident angle is scalar ---
     ref = rheed_stack.isel({stack_dim: 0})
-    
+
     varying_incident_angle = isinstance(rheed_stack.ri.incident_angle, np.ndarray)
     sx: xr.DataArray | None = None
     sy: xr.DataArray | None = None
@@ -178,9 +178,7 @@ def transform_stack_to_kxky(
         img = rheed_stack.isel({stack_dim: i})
 
         if varying_incident_angle:
-            frame_sx, frame_sy = _conversion_coordinates_for_frame(
-                img, gx, gy, k_vect
-            )
+            frame_sx, frame_sy = _conversion_coordinates_for_frame(img, gx, gy, k_vect)
         else:
             assert sx is not None and sy is not None
             frame_sx, frame_sy = sx, sy

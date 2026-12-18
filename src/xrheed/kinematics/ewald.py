@@ -405,9 +405,7 @@ class Ewald:
         # superstructure domains.
         substrate_n_fold = max(1, int(self.substrate_n_fold))
 
-        symmetry_offsets = (
-            np.arange(substrate_n_fold) * 360.0 / substrate_n_fold
-        )
+        symmetry_offsets = np.arange(substrate_n_fold) * 360.0 / substrate_n_fold
 
         # Determine the relative superstructure orientations.
         if np.isclose(ewald_azimuthal_rotation, 0.0):
