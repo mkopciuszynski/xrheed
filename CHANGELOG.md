@@ -1,7 +1,7 @@
 # Changelog
 
 <a name="2.4.0"></a>
-## [2.4.0] – 2026-xx-xx
+## [2.4.0] – 2026-12-18
 
 ### Added
 - New `x`, `y`, `z` coordinates in canonical dimensions.
