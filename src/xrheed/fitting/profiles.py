@@ -22,7 +22,22 @@ from xrheed.constants import DEFAULT_FIGURE_WIDTH_IN
 
 @dataclass
 class ProfileFit:
-    """Fit results, with peak-curve column i corresponding to peaks row i."""
+    """One fitted profile.
+
+    Attributes
+    ----------
+    peaks
+        Per-peak parameters ordered by increasing position.
+    peak_curves
+        Individual Lorentzian curves.  Column ``i`` corresponds to
+        ``peaks.iloc[i]``.
+    background
+        Quadratic background plus the central Lorentzian wing.
+    x
+        Finite ``ky`` coordinates used in the fit.
+    y
+        Observed intensities at ``x``.
+    """
 
     peaks: pd.DataFrame
     peak_curves: NDArray[np.float64]
@@ -37,8 +52,22 @@ class ProfileFit:
 
 
 def find_peak_positions(profile, prominence=0.01, sensitivity=1.0):
-    """Candidate positions from the 2nd derivative, including merged peaks.
-    Higher sensitivity finds weaker features."""
+    """Find candidate peak positions from the second derivative.
+
+    Parameters
+    ----------
+    profile
+        One-dimensional DataArray with a ``ky`` dimension.
+    prominence : float, optional
+        Relative peak-prominence threshold used by the peak finder.
+    sensitivity : float, optional
+        Noise-sensitivity factor.  Higher values retain weaker features.
+
+    Returns
+    -------
+    numpy.ndarray
+        Candidate ``ky`` positions in coordinate order.
+    """
     x = profile.ky.values
     raw = profile.values.astype(float)
 
@@ -74,12 +103,17 @@ def find_peak_positions(profile, prominence=0.01, sensitivity=1.0):
 
 
 def _lorentzian(x, position, fwhm, height):
+    """Evaluate a Lorentzian curve in terms of position, FWHM, and height."""
     half = fwhm / 2
     return height * half**2 / ((x - position) ** 2 + half**2)
 
 
 def _model(p, x):
-    """p = bg_a, bg_c, wing_fwhm, wing_height, then n positions, n fwhms, n heights."""
+    """Evaluate the background and peak curves for a parameter vector.
+
+    The vector layout is ``bg_a, bg_c, wing_fwhm, wing_height``, followed
+    by ``n`` positions, ``n`` FWHMs, and ``n`` heights.
+    """
     a, c, wing_fwhm, wing_height = p[:4]
     position, fwhm, height = p[4:].reshape(3, -1)
     background = a * x**2 + c + _lorentzian(x, 0, wing_fwhm, wing_height)
@@ -89,6 +123,64 @@ def _model(p, x):
 def _residual(p, x, y):
     background, peaks = _model(p, x)
     return background + peaks.sum(axis=1) - y
+
+
+def _fit_parameters(
+    positions: NDArray[np.float64],
+    y: NDArray[np.float64],
+    fwhm_bounds: tuple[float, float],
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Prepare initial values and bounds for the SciPy parameter vector.
+
+    The parameter vector always has this layout:
+
+    ``[bg_a, bg_c, wing_fwhm, wing_height,
+    peak_positions..., peak_fwhms..., peak_heights...]``
+
+    Keeping these three arrays together makes each fitting block explicit and
+    prevents accidental mismatches between initial values and bounds.
+    """
+    n_peaks = len(positions)
+    intensity_range = np.ptp(y)
+
+    p0 = np.r_[
+        # Polynomial background: a * x**2 + c
+        0,
+        y.min(),
+        # Lorentzian wing at position zero
+        1.2,
+        0.2 * intensity_range,
+        # Per-peak parameters
+        positions,
+        np.full(n_peaks, np.mean(fwhm_bounds)),
+        np.full(n_peaks, 0.1 * intensity_range),
+    ]
+
+    lower = np.r_[
+        # Background and wing bounds
+        -np.inf,
+        -np.inf,
+        0.5,
+        0,
+        # Positions are allowed to move only 0.1 units from their candidates
+        positions - 0.1,
+        np.full(n_peaks, fwhm_bounds[0]),
+        np.zeros(n_peaks),
+    ]
+
+    upper = np.r_[
+        # Background and wing bounds
+        np.inf,
+        np.inf,
+        4.0,
+        np.inf,
+        # Positions are allowed to move only 0.1 units from their candidates
+        positions + 0.1,
+        np.full(n_peaks, fwhm_bounds[1]),
+        np.full(n_peaks, np.inf),
+    ]
+
+    return p0, lower, upper
 
 
 def _derivatives(x, position, fwhm, height):
@@ -119,36 +211,42 @@ def _jacobian(p, x, y):
 
 
 def fit_peaks(profile, prominence=0.01, sensitivity=1.0, fwhm_bounds=(0.05, 0.5)):
-    """Fit one profile and return its data, background, and peak components."""
+    """Fit candidate peaks in one RHEED profile.
+
+    The model consists of a quadratic background, a Lorentzian wing centred
+    at ``ky = 0``, and one Lorentzian curve per detected candidate position.
+
+    Parameters
+    ----------
+    profile
+        One-dimensional DataArray with a ``ky`` dimension.
+    prominence : float, optional
+        Relative peak-prominence threshold passed to
+        :func:`find_peak_positions`.
+    sensitivity : float, optional
+        Noise-sensitivity factor passed to :func:`find_peak_positions`.
+        Higher values retain weaker peak candidates.
+    fwhm_bounds : tuple of float, optional
+        Inclusive lower and upper bounds for each fitted peak FWHM.
+
+    Returns
+    -------
+    ProfileFit
+        Observed data and coordinates, fitted background, individual peak
+        curves, and a peak table sorted by position.
+
+    Notes
+    -----
+    Peak positions are initialized from :func:`find_peak_positions` and
+    constrained to move no more than 0.1 coordinate units from those
+    candidates.  FWHM bounds are user-controlled through ``fwhm_bounds``.
+    """
     profile = profile.isel(ky=np.isfinite(profile.values))
     x = profile.ky.values.astype(float)
     y = profile.values.astype(float)
 
     pos = find_peak_positions(profile, prominence, sensitivity)
-    n = len(pos)
-    top = np.ptp(y)
-
-    p0 = np.r_[
-        0,
-        y.min(),
-        1.2,
-        0.2 * top,
-        pos,
-        np.full(n, np.mean(fwhm_bounds)),
-        np.full(n, 0.1 * top),
-    ]
-    lower = np.r_[
-        -np.inf, -np.inf, 0.5, 0, pos - 0.1, np.full(n, fwhm_bounds[0]), np.zeros(n)
-    ]
-    upper = np.r_[
-        np.inf,
-        np.inf,
-        4.0,
-        np.inf,
-        pos + 0.1,
-        np.full(n, fwhm_bounds[1]),
-        np.full(n, np.inf),
-    ]
+    p0, lower, upper = _fit_parameters(pos, y, fwhm_bounds)
 
     result = least_squares(
         _residual, p0, jac=_jacobian, bounds=(lower, upper), x_scale="jac", args=(x, y)
@@ -172,7 +270,22 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0, fwhm_bounds=(0.05, 0.5)
 def plot_fit(
     fit: ProfileFit, ax: Axes | None = None, annotate_peaks=False, **kwargs
 ) -> Axes:
-    """Plot observed data, fitted background, total fit, and peak components."""
+    """Plot observed data, fitted background, total fit, and peak components.
+
+    Parameters
+    ----------
+    fit : ProfileFit
+        Result returned by :func:`fit_peaks`.
+    ax : matplotlib.axes.Axes, optional
+        Axes to draw on.  A new axes is created if omitted.
+    annotate_peaks : bool, optional
+        Add peak-number labels and vertical guide lines.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+        The axes containing the plot.
+    """
     if ax is None:
         _, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3.5))
 
@@ -212,8 +325,25 @@ def plot_fit(
 
 
 def fit_profiles(profiles, show_progress=False, **kwargs):
-    """Fit along ky for every combination of the other dimensions. Returns one
-    DataFrame with a column for each of those dimensions."""
+    """Fit every profile along ``ky`` in a multidimensional DataArray.
+
+    Parameters
+    ----------
+    profiles
+        DataArray with a ``ky`` dimension and zero or more additional
+        dimensions.
+    show_progress : bool, optional
+        Display a tqdm progress bar while iterating over profile slices.
+    **kwargs
+        Keyword arguments forwarded to :func:`fit_peaks`, such as
+        ``prominence``, ``sensitivity``, and ``fwhm_bounds``.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Peak-fit parameters, with one column for each non-``ky`` dimension
+        identifying the source profile.
+    """
     dims = [d for d in profiles.dims if d != "ky"]
     shape = [profiles.sizes[d] for d in dims]
     tables = []
