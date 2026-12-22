@@ -137,27 +137,21 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
     return peaks
 
 
-def fit_profiles(profiles, **kwargs):
+def fit_profiles(profiles, show_progress=False, **kwargs):
     """Fit along ky for every combination of the other dimensions. Returns one
     DataFrame with a column for each of those dimensions."""
     dims = [d for d in profiles.dims if d != "ky"]
     shape = [profiles.sizes[d] for d in dims]
     tables = []
-    for index in tqdm(np.ndindex(*shape), total=int(np.prod(shape)),
-                      desc="Fitting profiles"):
+
+    iterator = np.ndindex(*shape)
+
+    if show_progress:
+        iterator = tqdm(iterator, desc="Fitting profiles", total=int(np.prod(shape)))
+
+    for index in iterator:
         profile = profiles.isel(dict(zip(dims, index)))
         labels = {d: profile[d].item() for d in dims}
         tables.append(fit_peaks(profile, **kwargs).assign(**labels))
     return pd.concat(tables, ignore_index=True)
 
-
-def plot_peaks(profiles, peaks, size=40):
-    """Peak positions on top of the map, marker area ~ sqrt(height).
-    profiles must be 2D: ky and one other dimension."""
-    (dim,) = [d for d in profiles.dims if d != "ky"]
-    fig, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 5))
-    profiles.transpose("ky", dim).plot(ax=ax)
-    s = size * np.sqrt(peaks.height / peaks.height.max())
-    ax.scatter(peaks[dim], peaks.position, s=s, c="k")
-    ax.set(xlabel=dim, ylabel="ky (1/A)")
-    plt.show()
