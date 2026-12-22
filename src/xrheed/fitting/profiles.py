@@ -2,17 +2,37 @@
 
     fit_peaks(profile)      one 1D DataArray with dim "ky"
     fit_profiles(profiles)  DataArray with dim "ky" and any other dims
-    plot_peaks(profiles, peaks)
+    plot_fit(fit)            plot one fitted profile
 """
+from dataclasses import dataclass
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
+from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import least_squares
 from scipy.signal import find_peaks, peak_widths
 from tqdm.auto import tqdm
 
 from xrheed.constants import DEFAULT_FIGURE_WIDTH_IN
+
+
+@dataclass
+class ProfileFit:
+    """Fit results, with peak-curve column i corresponding to peaks row i."""
+
+    peaks: pd.DataFrame
+    peak_curves: NDArray[np.float64]
+    background: NDArray[np.float64]
+    x: NDArray[np.float64]
+    y: NDArray[np.float64]
+
+    @property
+    def fitted(self) -> NDArray[np.float64]:
+        """The background plus all fitted peak curves."""
+        return self.background + self.peak_curves.sum(axis=1)
 
 
 def find_peak_positions(profile, prominence=0.01, sensitivity=1.0):
@@ -95,9 +115,8 @@ def _jacobian(p, x, y):
 
 
 def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
-              fwhm_bounds=(0.05, 0.5), plot_results=False):
-    """Fit one profile. Returns a DataFrame with position, fwhm (both in ky units)
-    and height (intensity above background)."""
+              fwhm_bounds=(0.05, 0.5)):
+    """Fit one profile and return its data, background, and peak components."""
     profile = profile.isel(ky=np.isfinite(profile.values))
     x = profile.ky.values.astype(float)
     y = profile.values.astype(float)
@@ -117,24 +136,41 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
                            x_scale="jac", args=(x, y))
 
     position, fwhm, height = result.x[4:].reshape(3, -1)
+    background, peak_curves = _model(result.x, x)
+    order = np.argsort(position)
     peaks = pd.DataFrame({"position": position, "fwhm": fwhm, "height": height})
-    peaks = peaks.sort_values("position", ignore_index=True)
+    peaks = peaks.iloc[order].reset_index(drop=True)
+    peak_curves = peak_curves[:, order]
+    return ProfileFit(
+        peaks=peaks,
+        peak_curves=peak_curves,
+        background=background,
+        x=x,
+        y=y,
+    )
 
-    if plot_results:
-        background, comps = _model(result.x, x)
-        fig, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3.5))
-        for i in range(n):
-            ax.fill_between(x, background, background + comps[:, i],
-                            color="C0", alpha=0.3, lw=0)
-        ax.plot(x, background, color="gray", lw=1, label="background")
-        ax.plot(x, y, "k.", ms=3, label="data")
-        ax.plot(x, background + comps.sum(axis=1), color="crimson", label="fit")
-        ax.set(yscale="log", xlabel="ky (1/A)", ylabel="")
-        ax.set_yticks([], minor=False)
-        ax.legend(frameon=False)
-        plt.show()
 
-    return peaks
+def plot_fit(fit: ProfileFit, ax: Axes | None = None) -> Axes:
+    """Plot observed data, fitted background, total fit, and peak components."""
+    if ax is None:
+        _, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3.5))
+
+    for i in range(fit.peak_curves.shape[1]):
+        ax.fill_between(
+            fit.x,
+            fit.background,
+            fit.background + fit.peak_curves[:, i],
+            color="C0",
+            alpha=0.3,
+            lw=0,
+            label="peak curves" if i == 0 else None,
+        )
+    ax.plot(fit.x, fit.background, color="gray", lw=1, label="background")
+    ax.plot(fit.x, fit.y, "k.", ms=3, label="data")
+    ax.plot(fit.x, fit.fitted, color="crimson", label="fit")
+    ax.set(xlabel="ky (1/A)", ylabel="Intensity")
+    ax.legend(frameon=False)
+    return ax
 
 
 def fit_profiles(profiles, show_progress=False, **kwargs):
@@ -152,6 +188,5 @@ def fit_profiles(profiles, show_progress=False, **kwargs):
     for index in iterator:
         profile = profiles.isel(dict(zip(dims, index)))
         labels = {d: profile[d].item() for d in dims}
-        tables.append(fit_peaks(profile, **kwargs).assign(**labels))
+        tables.append(fit_peaks(profile, **kwargs).peaks.assign(**labels))
     return pd.concat(tables, ignore_index=True)
-
