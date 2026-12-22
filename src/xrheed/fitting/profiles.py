@@ -68,11 +68,34 @@ def _residual(p, x, y):
     return background + peaks.sum(axis=1) - y
 
 
+def _derivatives(x, position, fwhm, height):
+    """Derivatives of _lorentzian with respect to position, fwhm and height.
+
+    With g = fwhm / 2, u = x - position, D = u^2 + g^2:
+        L = height * g^2 / D
+    """
+    g = fwhm / 2
+    u = x - position
+    D = u**2 + g**2
+    return (2 * height * g**2 * u / D**2,     # dL/dposition
+            height * g * u**2 / D**2,         # dL/dfwhm
+            g**2 / D)                         # dL/dheight
+
+
+def _jacobian(p, x, y):
+    """d residual[i] / d p[j], columns in the same order as p."""
+    wing_fwhm, wing_height = p[2:4]
+    position, fwhm, height = p[4:].reshape(3, -1)
+    _, wing_dfwhm, wing_dheight = _derivatives(x, 0, wing_fwhm, wing_height)
+    d_position, d_fwhm, d_height = _derivatives(x[:, None], position, fwhm, height)
+    return np.column_stack([x**2, np.ones_like(x), wing_dfwhm, wing_dheight,
+                            d_position, d_fwhm, d_height])
+
+
 def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
               fwhm_bounds=(0.05, 0.5), plot_results=False):
     """Fit one profile. Returns a DataFrame with position, fwhm (both in ky units)
     and height (intensity above background)."""
-
     profile = profile.isel(ky=np.isfinite(profile.values))
     x = profile.ky.values.astype(float)
     y = profile.values.astype(float)
@@ -88,7 +111,7 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
     upper = np.r_[np.inf, np.inf, 4.0, np.inf,
                   pos + 0.1, np.full(n, fwhm_bounds[1]), np.full(n, np.inf)]
 
-    result = least_squares(_residual, p0, bounds=(lower, upper),
+    result = least_squares(_residual, p0, jac=_jacobian, bounds=(lower, upper),
                            x_scale="jac", args=(x, y))
 
     position, fwhm, height = result.x[4:].reshape(3, -1)
