@@ -13,6 +13,11 @@ class TestLattice(unittest.TestCase):
         np.testing.assert_array_equal(lattice.a1, np.array([1.0, 0.0, 0.0]))
         np.testing.assert_array_equal(lattice.a2, np.array([0.0, 1.0, 0.0]))
 
+    def test_initialization_with_tuple_vectors(self):
+        lattice = Lattice((1.0, 0.0), (0.0, 1.0, 0.0))
+        np.testing.assert_array_equal(lattice.a1, np.array([1.0, 0.0, 0.0]))
+        np.testing.assert_array_equal(lattice.a2, np.array([0.0, 1.0, 0.0]))
+
     def test_from_bulk_cubic(self):
         a = 5.43
         a_surf = a / np.sqrt(2)

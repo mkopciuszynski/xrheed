@@ -1,5 +1,11 @@
 # Changelog
 
+<a name="2.4.1"></a>
+## [2.4.1] – 2026-12-22
+
+### Fixed
+- Added support for tuple inputs as lattice basis vectors.
+
 <a name="2.4.0"></a>
 ## [2.4.0] – 2026-12-18
 

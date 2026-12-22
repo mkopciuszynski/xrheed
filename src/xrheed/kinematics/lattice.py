@@ -42,17 +42,17 @@ class Lattice:
 
     def __init__(
         self,
-        a1: list[float] | Vector,
-        a2: list[float] | Vector,
+        a1: list[float] | tuple[float, ...] | Vector,
+        a2: list[float] | tuple[float, ...] | Vector,
         label: str | None = None,
     ) -> None:
         """
         Initializes a Lattice object with two basis vectors.
 
         Args:
-            a1 (List[float] | Vector): The first basis vector of the lattice, as a list of floats or a Vector object.
-            a2 (List[float] | Vector): The second basis vector of the lattice, as a list of floats or a Vector object.
-                label (Optional[str], optional): Label for identifying the lattice instance in plots and analysis. Defaults to None.
+            a1: First basis vector as a list, tuple, or NumPy array of 2 or 3 floats.
+            a2: Second basis vector as a list, tuple, or NumPy array of 2 or 3 floats.
+            label: Optional label for identifying the lattice in plots and analysis.
 
         Raises:
             ValueError: If the provided vectors are invalid or cannot be validated.
@@ -420,25 +420,25 @@ class Lattice:
         return a1, a2
 
     @staticmethod
-    def _validate_vector(vector: list[float] | Vector) -> Vector:
+    def _validate_vector(vector: list[float] | tuple[float, ...] | Vector) -> Vector:
         """
-        Validate that the vector is a list or ndarray of size (2,) or (3,).
+        Validate that the vector is a list, tuple, or ndarray of size (2,) or (3,).
 
         Args:
-            vector (List[float] | Vector): Input vector.
+            vector: Input vector as a list, tuple, or NumPy array.
 
         Returns:
             Vector: Validated 3D vector.
 
         Raises:
-            TypeError: If the input is not a list or ndarray, or has invalid shape.
+            TypeError: If the input is not a list, tuple, or ndarray, or has invalid shape.
         """
-        if isinstance(vector, list):
+        if isinstance(vector, (list, tuple)):
             vector = np.array(vector, dtype=np.float32)
         elif isinstance(vector, np.ndarray):
             vector = vector.astype(np.float32)
         else:
-            raise TypeError("Vector must be a list or ndarray.")
+            raise TypeError("Vector must be tuple, list or ndarray.")
 
         if vector.shape == (2,):
             vector = np.append(vector, np.float32(0.0))
