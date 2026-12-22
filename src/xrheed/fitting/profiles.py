@@ -150,7 +150,7 @@ def _fit_parameters(
         # Lorentzian wing at position zero
         1.2,
         0.2 * intensity_range,
-        # Per-peak parameters
+        # Per-peak parameters, position, fwhm, intensity
         positions,
         np.full(n_peaks, np.mean(fwhm_bounds)),
         np.full(n_peaks, 0.1 * intensity_range),
@@ -172,7 +172,7 @@ def _fit_parameters(
         # Background and wing bounds
         np.inf,
         np.inf,
-        4.0,
+        5.0,
         np.inf,
         # Positions are allowed to move only 0.1 units from their candidates
         positions + 0.1,
