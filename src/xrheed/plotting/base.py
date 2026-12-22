@@ -4,6 +4,8 @@ import xarray as xr
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
 
+from xrheed.constants import DEFAULT_FIGURE_WIDTH_IN
+
 
 def _set_auto_levels(
     image: xr.DataArray,
@@ -107,7 +109,7 @@ def plot_image(
         kwargs.setdefault("add_colorbar", False)
 
     if ax is None:
-        _, ax = plt.subplots(figsize=(6, 4))
+        _, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 4))
 
     rheed_image.plot(ax=ax, **kwargs)
     ax.set_aspect(1.0)

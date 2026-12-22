@@ -12,6 +12,8 @@ from scipy.optimize import least_squares
 from scipy.signal import find_peaks, peak_widths
 from tqdm.auto import tqdm
 
+from xrheed.constants import DEFAULT_FIGURE_WIDTH_IN
+
 
 def find_peak_positions(profile, prominence=0.01, sensitivity=1.0):
     """Candidate positions from the 2nd derivative, including merged peaks.
@@ -120,14 +122,15 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
 
     if plot_results:
         background, comps = _model(result.x, x)
-        fig, ax = plt.subplots(figsize=(6, 4))
+        fig, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3.5))
         for i in range(n):
             ax.fill_between(x, background, background + comps[:, i],
                             color="C0", alpha=0.3, lw=0)
         ax.plot(x, background, color="gray", lw=1, label="background")
         ax.plot(x, y, "k.", ms=3, label="data")
         ax.plot(x, background + comps.sum(axis=1), color="crimson", label="fit")
-        ax.set(yscale="log", xlabel="ky (1/A)", ylabel="intensity", title=f"{n} peaks")
+        ax.set(yscale="log", xlabel="ky (1/A)", ylabel="")
+        ax.set_yticks([], minor=False)
         ax.legend(frameon=False)
         plt.show()
 
@@ -152,7 +155,7 @@ def plot_peaks(profiles, peaks, size=40):
     """Peak positions on top of the map, marker area ~ sqrt(height).
     profiles must be 2D: ky and one other dimension."""
     (dim,) = [d for d in profiles.dims if d != "ky"]
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 5))
     profiles.transpose("ky", dim).plot(ax=ax)
     s = size * np.sqrt(peaks.height / peaks.height.max())
     ax.scatter(peaks[dim], peaks.position, s=s, c="k")

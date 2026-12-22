@@ -5,6 +5,7 @@ import xarray as xr
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
 
+from xrheed.constants import DEFAULT_FIGURE_WIDTH_IN
 from xrheed.conversion.base import convert_sx_to_ky
 
 
@@ -37,7 +38,7 @@ def plot_profile(
         The axes with the plotted profile.
     """
     if ax is None:
-        _, ax = plt.subplots(figsize=(5, 3))
+        _, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3))
 
     profile: xr.DataArray = rheed_profile.copy()
 

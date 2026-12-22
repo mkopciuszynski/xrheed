@@ -36,6 +36,11 @@ DEFAULT_SCREEN_ROI_WIDTH = 50.0  # mm
 DEFAULT_SCREEN_ROI_HEIGHT = 50.0  # mm
 
 # -----------------------------
+# Plotting defaults
+# -----------------------------
+DEFAULT_FIGURE_WIDTH_IN = 6.0
+
+# -----------------------------
 # Physical constants
 # -----------------------------
 K_INV_ANGSTROM = 0.5123167219534328  # Å⁻¹ * sqrt(E/eV)
