@@ -19,6 +19,7 @@ Submodules
    conversion
    kinematics
    plotting
+   fitting
    xarray_accessors
 
 
