@@ -1,9 +1,10 @@
 """Peak finding and Lorentzian fitting of diffraction profiles.
 
-    fit_peaks(profile)      one 1D DataArray with dim "ky"
-    fit_profiles(profiles)  DataArray with dim "ky" and any other dims
-    plot_fit(fit)            plot one fitted profile
+fit_peaks(profile)      one 1D DataArray with dim "ky"
+fit_profiles(profiles)  DataArray with dim "ky" and any other dims
+plot_fit(fit)            plot one fitted profile
 """
+
 from dataclasses import dataclass
 
 import matplotlib.pyplot as plt
@@ -99,9 +100,11 @@ def _derivatives(x, position, fwhm, height):
     g = fwhm / 2
     u = x - position
     D = u**2 + g**2
-    return (2 * height * g**2 * u / D**2,     # dL/dposition
-            height * g * u**2 / D**2,         # dL/dfwhm
-            g**2 / D)                         # dL/dheight
+    return (
+        2 * height * g**2 * u / D**2,  # dL/dposition
+        height * g * u**2 / D**2,  # dL/dfwhm
+        g**2 / D,
+    )  # dL/dheight
 
 
 def _jacobian(p, x, y):
@@ -110,12 +113,12 @@ def _jacobian(p, x, y):
     position, fwhm, height = p[4:].reshape(3, -1)
     _, wing_dfwhm, wing_dheight = _derivatives(x, 0, wing_fwhm, wing_height)
     d_position, d_fwhm, d_height = _derivatives(x[:, None], position, fwhm, height)
-    return np.column_stack([x**2, np.ones_like(x), wing_dfwhm, wing_dheight,
-                            d_position, d_fwhm, d_height])
+    return np.column_stack(
+        [x**2, np.ones_like(x), wing_dfwhm, wing_dheight, d_position, d_fwhm, d_height]
+    )
 
 
-def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
-              fwhm_bounds=(0.05, 0.5)):
+def fit_peaks(profile, prominence=0.01, sensitivity=1.0, fwhm_bounds=(0.05, 0.5)):
     """Fit one profile and return its data, background, and peak components."""
     profile = profile.isel(ky=np.isfinite(profile.values))
     x = profile.ky.values.astype(float)
@@ -125,15 +128,31 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
     n = len(pos)
     top = np.ptp(y)
 
-    p0 = np.r_[0, y.min(), 1.2, 0.2 * top,
-               pos, np.full(n, np.mean(fwhm_bounds)), np.full(n, 0.1 * top)]
-    lower = np.r_[-np.inf, -np.inf, 0.5, 0,
-                  pos - 0.1, np.full(n, fwhm_bounds[0]), np.zeros(n)]
-    upper = np.r_[np.inf, np.inf, 4.0, np.inf,
-                  pos + 0.1, np.full(n, fwhm_bounds[1]), np.full(n, np.inf)]
+    p0 = np.r_[
+        0,
+        y.min(),
+        1.2,
+        0.2 * top,
+        pos,
+        np.full(n, np.mean(fwhm_bounds)),
+        np.full(n, 0.1 * top),
+    ]
+    lower = np.r_[
+        -np.inf, -np.inf, 0.5, 0, pos - 0.1, np.full(n, fwhm_bounds[0]), np.zeros(n)
+    ]
+    upper = np.r_[
+        np.inf,
+        np.inf,
+        4.0,
+        np.inf,
+        pos + 0.1,
+        np.full(n, fwhm_bounds[1]),
+        np.full(n, np.inf),
+    ]
 
-    result = least_squares(_residual, p0, jac=_jacobian, bounds=(lower, upper),
-                           x_scale="jac", args=(x, y))
+    result = least_squares(
+        _residual, p0, jac=_jacobian, bounds=(lower, upper), x_scale="jac", args=(x, y)
+    )
 
     position, fwhm, height = result.x[4:].reshape(3, -1)
     background, peak_curves = _model(result.x, x)
@@ -150,7 +169,9 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0,
     )
 
 
-def plot_fit(fit: ProfileFit, ax: Axes | None = None) -> Axes:
+def plot_fit(
+    fit: ProfileFit, ax: Axes | None = None, annotate_peaks=False, **kwargs
+) -> Axes:
     """Plot observed data, fitted background, total fit, and peak components."""
     if ax is None:
         _, ax = plt.subplots(figsize=(DEFAULT_FIGURE_WIDTH_IN, 3.5))
@@ -161,15 +182,32 @@ def plot_fit(fit: ProfileFit, ax: Axes | None = None) -> Axes:
             fit.background,
             fit.background + fit.peak_curves[:, i],
             color="C0",
-            alpha=0.3,
-            lw=0,
+            alpha=0.5,
+            lw=0.5,
             label="peak curves" if i == 0 else None,
         )
+
+        if annotate_peaks:
+            position = fit.peaks.iloc[i]["position"]
+            ax.axvline(x=position, color="gray", linewidth=0.5)
+            ax.text(
+                position,
+                1.02,
+                str(i + 1),
+                transform=ax.get_xaxis_transform(),
+                ha="center",
+                va="bottom",
+                fontsize=8,
+                color="gray",
+                clip_on=False,
+            )
+
     ax.plot(fit.x, fit.background, color="gray", lw=1, label="background")
-    ax.plot(fit.x, fit.y, "k.", ms=3, label="data")
+    ax.plot(fit.x, fit.y, "k.", ms=4, label="data")
     ax.plot(fit.x, fit.fitted, color="crimson", label="fit")
-    ax.set(xlabel="ky (1/A)", ylabel="Intensity")
-    ax.legend(frameon=False)
+    ax.set(xlabel="ky (1/A)", ylabel="Log intensity", yscale="log")
+    ax.tick_params(axis="y", which="both", labelleft=False)
+    ax.legend(frameon=True)
     return ax
 
 
