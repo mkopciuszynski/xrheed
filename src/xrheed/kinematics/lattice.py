@@ -303,6 +303,135 @@ class Lattice:
 
         self._regenerate_real_reciprocal()
 
+    def infer_fold_period(
+        self,
+        rel_tol: float = 1e-3,
+        angle_tol_deg: float = 0.5,
+        friedel: bool = True,
+    ) -> float:
+        """
+        Infer the rotational fold period of the reciprocal lattice, in degrees.
+
+        The reciprocal basis is reduced before checking for hexagonal or square
+        symmetry. Other lattices use a 180-degree period when Friedel symmetry
+        is enabled, or 360 degrees otherwise.
+
+        Args:
+            rel_tol: Relative tolerance for comparing reciprocal basis lengths.
+            angle_tol_deg: Absolute tolerance, in degrees, for identifying a
+                60- or 90-degree angle between basis vectors.
+            friedel: Whether to treat opposite directions as equivalent when
+                choosing the fallback period.
+
+        Returns:
+            The inferred angular period: 60, 90, 180, or 360 degrees.
+        """
+        b1 = np.asarray(self.b1[:2]).copy()
+        b2 = np.asarray(self.b2[:2]).copy()
+
+        for _ in range(100):
+            n1_sq = np.dot(b1, b1)
+            n2_sq = np.dot(b2, b2)
+            if n1_sq == 0.0 or n2_sq == 0.0:
+                return 180.0 if friedel else 360.0
+
+            mu = np.rint(np.dot(b1, b2) / n1_sq)
+            if mu != 0.0:
+                b2 = b2 - mu * b1
+
+            if np.dot(b2, b2) < n1_sq:
+                b1, b2 = b2, b1
+            else:
+                break
+
+        n1 = np.linalg.norm(b1)
+        n2 = np.linalg.norm(b2)
+        cos_gamma = np.clip(np.dot(b1, b2) / (n1 * n2), -1.0, 1.0)
+        gamma_deg = abs(np.degrees(np.arccos(cos_gamma)))
+        gamma_folded = min(gamma_deg, 180.0 - gamma_deg)
+
+        equal_lengths = np.isclose(n1, n2, rtol=rel_tol, atol=0.0)
+
+        if equal_lengths and abs(gamma_folded - 60.0) <= angle_tol_deg:
+            return 60.0
+        if equal_lengths and abs(gamma_folded - 90.0) <= angle_tol_deg:
+            return 90.0
+        return 180.0 if friedel else 360.0
+
+
+    def reciprocal_rings(
+        self,
+        *,
+        with_angles: bool = False,
+        tol: float = 1e-5,
+        include_origin: bool = False,
+        fold_period: float | None = None,
+    ) -> NDArray[np.float32] | tuple[NDArray[np.float32], NDArray[np.float32]]:
+        """
+        Return grouped reciprocal-space radii, optionally with ring angles.
+
+        Points are grouped by distance using ``tol``; each ring radius is the
+        mean distance of its points. When requested, each ring is paired with
+        its smallest non-negative angle after folding by ``fold_period``.
+
+        Args:
+            with_angles: Whether to also return one folded angle per ring.
+            tol: Absolute distance tolerance for grouping points and, when
+                ``include_origin`` is false, excluding points near the origin.
+            include_origin: Whether to include points at or near the origin.
+            fold_period: Angular period in degrees. If omitted, infer it from
+                the reciprocal basis. Used only when ``with_angles`` is true.
+
+        Returns:
+            Sorted ring radii as a float32 array. If ``with_angles`` is true,
+            return a tuple containing the radii and corresponding float32
+            angles, both in ascending-radius order.
+        """
+        if self.reciprocal_lattice.size == 0:
+            empty = np.empty(0, dtype=np.float32)
+            return (empty, empty) if with_angles else empty
+
+        pts = self.reciprocal_lattice
+        distances = np.linalg.norm(pts, axis=1)
+
+        mask = distances <= self.reciprocal_lattice_size
+        if not include_origin:
+            mask &= distances > tol
+
+        distances = distances[mask]
+        if distances.size == 0:
+            empty = np.empty(0, dtype=np.float32)
+            return (empty, empty) if with_angles else empty
+
+        order = np.argsort(distances)
+        distances = distances[order]
+
+        boundaries = np.flatnonzero(np.diff(distances) > tol) + 1
+        starts = np.r_[0, boundaries]
+        ends = np.r_[boundaries, distances.size]
+
+        ring_distances = np.array(
+            [distances[s:e].mean() for s, e in zip(starts, ends)],
+            dtype=np.float32,
+        )
+        if not with_angles:
+            return ring_distances
+
+        pts = pts[mask][order]
+        period = (
+            self.infer_fold_period()
+            if fold_period is None
+            else float(fold_period)
+        )
+        angles = np.mod(np.degrees(np.arctan2(pts[:, 1], pts[:, 0])) % 360.0, period)
+        angles = np.where(np.isclose(angles, period, atol=1e-4), 0.0, angles)
+
+        ring_angles = np.array(
+            [angles[s:e].min() for s, e in zip(starts, ends)],
+            dtype=np.float32,
+        )
+        return ring_distances, ring_angles
+
     def plot_real(
         self,
         ax: Axes | None = None,
