@@ -249,7 +249,12 @@ def fit_peaks(profile, prominence=0.01, sensitivity=1.0, fwhm_bounds=(0.05, 0.5)
     p0, lower, upper = _fit_parameters(pos, y, fwhm_bounds)
 
     result = least_squares(
-        _residual, p0, jac=_jacobian, bounds=(lower, upper), x_scale="jac", args=(x, y)
+        _residual,
+        p0,
+        jac=_jacobian,  # pyright: ignore[reportArgumentType]
+        bounds=(lower, upper),
+        x_scale="jac",
+        args=(x, y),
     )
 
     position, fwhm, height = result.x[4:].reshape(3, -1)
